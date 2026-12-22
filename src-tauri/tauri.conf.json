@@ -71,6 +71,9 @@
           "ffmpeg",
           "yt-dlp"
         ],
+        "obsoletes": [
+          "open-tv"
+        ],
         "desktopTemplate": "linux/custom.desktop"
       }
     }
