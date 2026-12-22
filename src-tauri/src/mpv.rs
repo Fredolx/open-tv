@@ -32,6 +32,7 @@ const ARG_HWDEC: &str = "--hwdec=auto";
 const ARG_GPU_NEXT: &str = "--vo=gpu-next";
 const ARG_GPU_PROFILE_HIGH_QUALITY: &str = "--profile=high-quality";
 const ARG_NO_RESUME_PLAYBACK: &str = "--no-resume-playback";
+const ARG_END_OF_OPTIONS: &str = "--";
 const MPV_BIN_NAME: &str = "mpv";
 const YTDLP_BIN_NAME: &str = "yt-dlp";
 const HTTP_ORIGIN: &str = "origin:";
@@ -142,11 +143,7 @@ fn get_play_args(
     let mut args = Vec::new();
     let settings = get_settings()?;
     let headers = sql::get_channel_headers_by_id(channel.id.context("no channel id?")?)?;
-    args.push(channel.url.clone().context("no url")?);
     if channel.episode_num.is_some() {
-        for url in sql::find_all_episodes_after(channel)? {
-            args.push(url);
-        }
         args.push(ARG_NO_RESUME_PLAYBACK.to_string());
     }
     if channel.media_type != media_type::LIVESTREAM {
@@ -206,6 +203,13 @@ fn get_play_args(
         #[cfg(target_os = "windows")]
         let mut params = winsplit::split(&mpv_params);
         args.append(&mut params);
+    }
+    args.push(ARG_END_OF_OPTIONS.to_string());
+    args.push(channel.url.clone().context("no url")?);
+    if channel.episode_num.is_some() {
+        for url in sql::find_all_episodes_after(channel)? {
+            args.push(url);
+        }
     }
     Ok(args)
 }

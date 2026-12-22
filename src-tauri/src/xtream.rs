@@ -11,8 +11,7 @@ use crate::types::Source;
 use crate::types::XtreamStatus;
 use crate::utils::get_local_time;
 use crate::utils::get_user_agent_from_source;
-use anyhow::anyhow;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use chrono::DateTime;
@@ -109,7 +108,6 @@ struct XtreamEPGItem {
     now_playing: u8,
     has_archive: u8,
     start: String,
-    end: String,
 }
 
 fn build_xtream_url(source: &mut Source) -> Result<Url> {
@@ -160,33 +158,36 @@ pub async fn get_xtream(mut source: Source, wipe: bool) -> Result<()> {
     } else {
         source.id = Some(sql::create_or_find_source_by_name(&tx, &source)?);
     }
-    let mut fail_count = 0;
+    let mut errors = Vec::new();
     live.and_then(|live| process_xtream(&tx, live, live_cats?, &source, media_type::LIVESTREAM))
         .unwrap_or_else(|e| {
-            log::log(format!("{:?}", e.context("Failed to process live")));
-            fail_count += 1;
+            let e = e.context("Failed to process live");
+            log::log(format!("{:?}", e));
+            errors.push(e);
         });
     vods.and_then(|vods: Vec<XtreamStream>| {
         process_xtream(&tx, vods, vods_cats?, &source, media_type::MOVIE)
     })
     .unwrap_or_else(|e| {
-        log::log(format!("{:?}", e.context("Failed to process vods")));
-        fail_count += 1;
+        let e = e.context("Failed to process vods");
+        log::log(format!("{:?}", e));
+        errors.push(e);
     });
     series
         .and_then(|series: Vec<XtreamStream>| {
             process_xtream(&tx, series, series_cats?, &source, media_type::SERIE)
         })
         .unwrap_or_else(|e| {
-            log::log(format!("{:?}", e.context("Failed to process series")));
-            fail_count += 1;
+            let e = e.context("Failed to process series");
+            log::log(format!("{:?}", e));
+            errors.push(e);
         });
-    if fail_count > 2 {
+    if errors.len() > 2 {
         match tx.rollback() {
             Ok(_) => {}
             Err(e) => log::log(format!("Failed to rollback tx: {:?}", e)),
         }
-        return Err(anyhow::anyhow!("Too many Xtream requests failed"));
+        return Err(errors.remove(0).context("Too many Xtream requests failed"));
     }
     if wipe {
         sql::restore_preserve(&tx, source.id.context("no source id")?, channel_preserve)?;
@@ -200,12 +201,23 @@ async fn get_xtream_http_data<T>(mut url: Url, action: &str, user_agent: &String
 where
     T: serde::de::DeserializeOwned,
 {
+    url.query_pairs_mut().append_pair("action", action);
+    fetch_json(url, user_agent).await
+}
+
+async fn fetch_json<T>(url: Url, user_agent: &String) -> Result<T>
+where
+    T: serde::de::DeserializeOwned,
+{
     let client = Client::builder()
         .user_agent(user_agent)
         .danger_accept_invalid_certs(true)
         .build()?;
-    url.query_pairs_mut().append_pair("action", action);
-    let data = client.get(url).send().await?.json::<T>().await?;
+    let response = client.get(url).send().await.map_err(|e| e.without_url())?;
+    if !response.status().is_success() {
+        bail!("Xtream request failed, status: {}", response.status());
+    }
+    let data = response.json::<T>().await.map_err(|e| e.without_url())?;
     Ok(data)
 }
 
@@ -542,6 +554,8 @@ fn is_valid_epg(epg: &EPG, now: &DateTime<Local>) -> Result<bool> {
 fn xtream_epg_to_epg(epg: XtreamEPGItem, url: &Url, stream_id: &str) -> Result<EPG> {
     let start_timestamp =
         get_serde_json_i64(&epg.start_timestamp).context("no valid start timestamp")?;
+    let end_timestamp =
+        get_serde_json_i64(&epg.stop_timestamp).context("no valid end timestamp")?;
     Ok(EPG {
         epg_id: get_serde_json_string(&epg.id).context("no epg id")?,
         title: String::from_utf8(BASE64_STANDARD.decode(&epg.title)?)?,
@@ -549,17 +563,15 @@ fn xtream_epg_to_epg(epg: XtreamEPGItem, url: &Url, stream_id: &str) -> Result<E
         start_time: get_local_time(start_timestamp)?
             .format("%B %d, %H:%M")
             .to_string(),
-        end_time: get_local_time(
-            get_serde_json_i64(&epg.stop_timestamp).context("no valid end timestamp")?,
-        )?
-        .format("%B %d, %H:%M")
-        .to_string(),
+        end_time: get_local_time(end_timestamp)?
+            .format("%B %d, %H:%M")
+            .to_string(),
         start_timestamp,
         timeshift_url: if epg.has_archive == 1 {
             Some(get_timeshift_url(
                 url.clone(),
                 epg.start,
-                epg.end,
+                (end_timestamp - start_timestamp) / 60,
                 stream_id,
             )?)
         } else {
@@ -581,28 +593,25 @@ fn get_timeshift_url_base(source: &Source) -> Result<Url> {
     Ok(url)
 }
 
-fn get_timeshift_url(mut url: Url, start: String, end: String, stream_id: &str) -> Result<String> {
+fn get_timeshift_url(
+    mut url: Url,
+    start: String,
+    duration: i64,
+    stream_id: &str,
+) -> Result<String> {
     let start = NaiveDateTime::parse_from_str(&start, "%Y-%m-%d %H:%M:%S")?;
-    let duration = NaiveDateTime::parse_from_str(&end, "%Y-%m-%d %H:%M:%S")?
-        .signed_duration_since(start)
-        .num_minutes()
-        .to_string();
     let start = start.format("%Y-%m-%d:%H-%M").to_string();
     url.query_pairs_mut()
         .append_pair("stream", stream_id)
         .append_pair("start", &start)
-        .append_pair("duration", &duration);
+        .append_pair("duration", &duration.to_string());
     Ok(url.to_string())
 }
 
 async fn get_status(source: &mut Source) -> Result<(i64, XtreamStatus)> {
     let url = build_xtream_url(source)?;
     let user_agent = get_user_agent_from_source(&source)?;
-    let client = Client::builder()
-        .user_agent(user_agent)
-        .danger_accept_invalid_certs(true)
-        .build()?;
-    let data = client.get(url).send().await?.json::<XtreamStatus>().await?;
+    let data = fetch_json::<XtreamStatus>(url, &user_agent).await?;
     Ok((source.id.context("no id")?, data))
 }
 

@@ -117,7 +117,7 @@ pub async fn download(
         .build()?;
     let url = channel.url.clone().context("no url provided")?;
     let name = channel.name.clone();
-    let mut response = client.get(&url).send().await?;
+    let mut response = client.get(&url).send().await.map_err(|e| e.without_url())?;
     let total_size = response.content_length().unwrap_or(0);
     let mut downloaded = 0;
     let path = match path {

@@ -102,7 +102,7 @@ pub fn read_m3u8(mut source: Source, wipe: bool) -> Result<()> {
             ) {
                 processing.channel_headers_set = true;
             }
-        } else if !l1.trim().is_empty() {
+        } else if !l1.trim().is_empty() && !l1.trim().starts_with('#') {
             processing.last_non_empty_line = Some(l1);
         }
     }
@@ -177,7 +177,7 @@ pub async fn get_m3u8_from_link(source: Source, wipe: bool) -> Result<()> {
         .danger_accept_invalid_certs(true)
         .build()?;
     let url = source.url.clone().context("Invalid source")?;
-    let mut response = client.get(&url).send().await?;
+    let mut response = client.get(&url).send().await.map_err(|e| e.without_url())?;
     if !response.status().is_success() {
         log::log(format!(
             "Failed to get m3u8 from link, status: {}",
