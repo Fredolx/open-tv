@@ -17,8 +17,6 @@ use reqwest::{
     header::{HeaderMap, HeaderValue},
 };
 use serde::Serialize;
-#[cfg(target_os = "linux")]
-use std::sync::OnceLock;
 use std::{
     env::{consts::OS, current_exe},
     fs::File,
@@ -41,9 +39,6 @@ const DEFAULT_USER_AGENT: &str = "Fred TV";
 
 static ILLEGAL_CHARS_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1F]"#).unwrap());
-
-#[cfg(target_os = "linux")]
-pub static ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR: OnceLock<bool> = OnceLock::new();
 
 #[cfg(target_os = "linux")]
 pub const NVIDIA_ENV_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";

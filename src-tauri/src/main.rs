@@ -24,12 +24,8 @@ pub fn apply_gpu_fixes() {
             "NVIDIA GPU detected. Setting {}=1",
             open_tv_lib::utils::NVIDIA_ENV_VAR
         );
-        let already_set = env::var_os(open_tv_lib::utils::NVIDIA_ENV_VAR).is_some();
-        let _ = open_tv_lib::utils::ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR.set(already_set);
-        if !already_set {
-            unsafe {
-                env::set_var(open_tv_lib::utils::NVIDIA_ENV_VAR, "1");
-            }
+        unsafe {
+            env::set_var(open_tv_lib::utils::NVIDIA_ENV_VAR, "1");
         }
     }
 }

@@ -81,9 +81,7 @@ pub async fn play(
     cmd.args(args).stdout(Stdio::null()).kill_on_drop(true);
 
     #[cfg(target_os = "linux")]
-    if crate::utils::ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR.get() == Some(&false) {
-        cmd.env_remove(crate::utils::NVIDIA_ENV_VAR);
-    }
+    cmd.env_remove(crate::utils::NVIDIA_ENV_VAR);
 
     let mut cmd = cmd.spawn()?;
 
