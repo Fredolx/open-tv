@@ -27,8 +27,11 @@ const ARG_VOLUME: &str = "--volume=";
 const ARG_HTTP_HEADERS: &str = "--http-header-fields=";
 const ARG_USER_AGENT: &str = "--user-agent=";
 const ARG_IGNORE_SSL: &str = "--ytdl-raw-options=no-check-certificates=True";
-const ARG_PREFETCH_PLAYLIST: &str = "--prefetch-playlist=yes";
 const ARG_LOOP_PLAYLIST: &str = "--loop-playlist=inf";
+const ARG_RECONNECT: &str = r#"--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_on_http_error="429,5xx",reconnect_delay_max=7"#;
+const RECONNECT_AT_EOF: &str = ",reconnect_at_eof=1";
+const ARG_DISABLE_CURL: &str = "--curl-enabled=no";
+const ARG_NO_TLS_VERIFY: &str = "--tls-verify=no";
 const ARG_HWDEC: &str = "--hwdec=auto";
 const ARG_GPU_NEXT: &str = "--vo=gpu-next";
 const ARG_GPU_PROFILE_HIGH_QUALITY: &str = "--profile=high-quality";
@@ -39,6 +42,16 @@ const HTTP_ORIGIN: &str = "origin:";
 const HTTP_REFERRER: &str = "referer:";
 static MPV_PATH: LazyLock<String> = LazyLock::new(|| get_bin(MPV_BIN_NAME));
 static YTDLP_PATH: LazyLock<String> = LazyLock::new(|| find_macos_bin(YTDLP_BIN_NAME));
+
+static HAS_CURL_OPTION: LazyLock<bool> = LazyLock::new(|| {
+    std::process::Command::new(MPV_PATH.as_str())
+        .args(["--no-config", ARG_DISABLE_CURL, "--version"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+});
 
 pub async fn play(
     channel: Channel,
@@ -190,9 +203,21 @@ fn get_play_args(
     }
     args.push(format!("{}{}", ARG_TITLE, channel.name));
     args.push(ARG_MSG_LEVEL.to_string());
+    args.push(ARG_NO_TLS_VERIFY.to_string());
+    if *HAS_CURL_OPTION {
+        args.push(ARG_DISABLE_CURL.to_string());
+    }
     if channel.media_type == media_type::LIVESTREAM {
-        args.push(ARG_PREFETCH_PLAYLIST.to_string());
         args.push(ARG_LOOP_PLAYLIST.to_string());
+        let mut reconnect = ARG_RECONNECT.to_string();
+        if channel
+            .url
+            .as_deref()
+            .is_some_and(crate::utils::is_ts_stream)
+        {
+            reconnect.push_str(RECONNECT_AT_EOF);
+        }
+        args.push(reconnect);
     }
     if let Some(volume) = settings.volume {
         args.push(format!("{ARG_VOLUME}{volume}"));

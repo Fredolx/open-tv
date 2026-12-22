@@ -18,47 +18,69 @@ use tokio::{
 };
 
 use crate::{
-    mpv,
+    media_type, mpv,
     settings::get_settings,
     sql,
     types::{AppState, Channel, CustomChannel, NetworkInfo},
-    utils::{get_bin, serialize_to_file},
+    utils::{get_bin, is_ts_stream, serialize_to_file},
 };
 
 const WAN_IP_API: &str = "https://api.ipify.org";
 const FFMPEG_BIN_NAME: &str = "ffmpeg";
+const RECONNECT_ARGS: [&str; 10] = [
+    "-reconnect",
+    "1",
+    "-reconnect_streamed",
+    "1",
+    "-reconnect_on_network_error",
+    "1",
+    "-reconnect_on_http_error",
+    "429,5xx",
+    "-reconnect_delay_max",
+    "7",
+];
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Child> {
-    let headers = sql::get_channel_headers_by_id(channel.id.context("no channel id")?)?;
+    let headers =
+        sql::get_channel_headers_by_id(channel.id.context("no channel id")?)?.unwrap_or_default();
+    let source = channel
+        .source_id
+        .and_then(|id| sql::get_source_from_id(id).ok());
     let playlist_dir = get_playlist_dir(restream_dir);
+    let url = channel.url.context("no channel url")?;
     let mut command = Command::new(get_bin(FFMPEG_BIN_NAME));
-    if let Some(headers) = headers {
+    #[cfg(target_os = "windows")]
+    command.creation_flags(CREATE_NO_WINDOW);
+    if url.starts_with("http") {
+        let mut http_headers = String::new();
         if let Some(referrer) = headers.referrer {
-            command.arg("-headers");
-            command.arg(format!("Referer: {referrer}"));
+            http_headers += &format!("Referer: {referrer}\r\n");
         }
-        if let Some(user_agent) = headers.user_agent {
-            command.arg("-headers");
-            command.arg(format!("User-Agent: {user_agent}"));
+        if let Some(user_agent) = headers
+            .user_agent
+            .or_else(|| source.and_then(|s| s.stream_user_agent))
+        {
+            http_headers += &format!("User-Agent: {user_agent}\r\n");
         }
         if let Some(origin) = headers.http_origin {
-            command.arg("-headers");
-            command.arg(format!("Origin: {origin}"));
+            http_headers += &format!("Origin: {origin}\r\n");
         }
-        if let Some(ignore_ssl) = headers.ignore_ssl {
-            if ignore_ssl {
-                command.arg("-tls_verify");
-                command.arg("0");
+        if !http_headers.is_empty() {
+            command.args(["-headers", &http_headers]);
+        }
+        command.args(["-tls_verify", "0"]);
+        if channel.media_type == media_type::LIVESTREAM {
+            command.args(RECONNECT_ARGS);
+            if is_ts_stream(&url) {
+                command.args(["-reconnect_at_eof", "1"]);
             }
         }
     }
-    #[cfg(target_os = "windows")]
-    command.creation_flags(CREATE_NO_WINDOW);
     let child = command
         .arg("-i")
-        .arg(channel.url.context("no channel url")?)
+        .arg(url)
         .arg("-c")
         .arg("copy")
         .arg("-f")
@@ -69,14 +91,6 @@ fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Chi
         .arg("6")
         .arg("-hls_flags")
         .arg("delete_segments")
-        .arg("-reconnect")
-        .arg("1")
-        .arg("-reconnect_at_eof")
-        .arg("1")
-        .arg("-reconnect_streamed")
-        .arg("1")
-        .arg("-reconnect_on_network_error")
-        .arg("1")
         .arg(playlist_dir)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

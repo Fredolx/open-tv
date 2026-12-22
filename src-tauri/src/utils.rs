@@ -317,6 +317,10 @@ pub fn is_container() -> bool {
     std::env::var("container").is_ok()
 }
 
+pub fn is_ts_stream(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|url| url.path().to_lowercase().ends_with(".ts"))
+}
+
 pub fn create_nuke_request() -> Result<()> {
     let path = get_nuke_path()?;
     std::fs::create_dir_all(path.parent().context("no parent dir")?)?;
