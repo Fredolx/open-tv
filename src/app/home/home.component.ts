@@ -349,18 +349,21 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
         key: ["ctrl + s", "cmd + s"],
         label: "Switching modes",
         description: "Selects the categories view",
+        preventDefault: true,
         command: async (_) => await this.switchMode(this.viewModeEnum.Categories),
       },
       {
         key: ["ctrl + d", "cmd + d"],
         label: "Switching modes",
         description: "Selects the history view",
+        preventDefault: true,
         command: async (_) => await this.switchMode(this.viewModeEnum.History),
       },
       {
         key: ["ctrl + r", "cmd + r"],
         label: "Switching modes",
         description: "Selects the favorites view",
+        preventDefault: true,
         command: async (_) => await this.switchMode(this.viewModeEnum.Favorites),
       },
       {

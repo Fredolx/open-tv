@@ -33,6 +33,7 @@ export class MemoryService {
   public RefreshSources: Subject<boolean> = new Subject();
   public AddingAdditionalSource = false;
   public SeriesRefreshed: Map<number, boolean> = new Map();
+  public Playing: Set<string> = new Set();
   public HideChannels: Subject<boolean> = new Subject();
   public CustomSourceIds: Set<number> = new Set();
   public XtreamSourceIds: Set<number> = new Set();
