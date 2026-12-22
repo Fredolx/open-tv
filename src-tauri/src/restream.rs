@@ -90,11 +90,13 @@ async fn start_web_server(
 ) -> Result<(Sender<bool>, tokio::task::JoinHandle<()>)> {
     let file_server = warp::fs::dir(restream_dir);
     let (tx, rx) = oneshot::channel::<bool>();
-    let (_, server) =
-        warp::serve(file_server).bind_with_graceful_shutdown(([0, 0, 0, 0], port), async {
+    let server = warp::serve(file_server)
+        .bind(([0, 0, 0, 0], port))
+        .await
+        .graceful(async {
             rx.await.ok();
         });
-    let handle = tokio::spawn(server);
+    let handle = tokio::spawn(server.run());
     return Ok((tx, handle));
 }
 

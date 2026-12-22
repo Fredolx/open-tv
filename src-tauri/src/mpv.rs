@@ -67,11 +67,16 @@ pub async fn play(
             .map_err(|e| log::log(format!("{:?}", e)));
     }
 
-    let mut cmd = Command::new(MPV_PATH.clone())
-        .args(args)
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut cmd = Command::new(MPV_PATH.clone());
+    cmd.args(args).stdout(Stdio::piped()).kill_on_drop(true);
+
+    #[cfg(target_os = "linux")]
+    if crate::utils::ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR.get() == Some(&false) {
+        cmd.env_remove(crate::utils::NVIDIA_ENV_VAR);
+    }
+
+    let mut cmd = cmd.spawn()?;
+
     let token = CancellationToken::new();
     let channel_id = channel.id.context("no channel id")?;
     if let Some(source_id) = source.as_ref().and_then(|s| s.id) {

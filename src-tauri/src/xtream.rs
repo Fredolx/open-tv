@@ -200,7 +200,10 @@ async fn get_xtream_http_data<T>(mut url: Url, action: &str, user_agent: &String
 where
     T: serde::de::DeserializeOwned,
 {
-    let client = Client::builder().user_agent(user_agent).build()?;
+    let client = Client::builder()
+        .user_agent(user_agent)
+        .danger_accept_invalid_certs(true)
+        .build()?;
     url.query_pairs_mut().append_pair("action", action);
     let data = client.get(url).send().await?.json::<T>().await?;
     Ok(data)
@@ -595,7 +598,10 @@ fn get_timeshift_url(mut url: Url, start: String, end: String, stream_id: &str) 
 async fn get_status(source: &mut Source) -> Result<(i64, XtreamStatus)> {
     let url = build_xtream_url(source)?;
     let user_agent = get_user_agent_from_source(&source)?;
-    let client = Client::builder().user_agent(user_agent).build()?;
+    let client = Client::builder()
+        .user_agent(user_agent)
+        .danger_accept_invalid_certs(true)
+        .build()?;
     let data = client.get(url).send().await?.json::<XtreamStatus>().await?;
     Ok((source.id.context("no id")?, data))
 }

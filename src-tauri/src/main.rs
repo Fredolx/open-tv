@@ -20,9 +20,16 @@ fn main() -> Result<()> {
 #[cfg(target_os = "linux")]
 pub fn apply_gpu_fixes() {
     if Path::new("/proc/driver/nvidia").exists() {
-        eprintln!("NVIDIA GPU detected. Setting WEBKIT_DISABLE_DMABUF_RENDERER=1");
-        unsafe {
-            env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        eprintln!(
+            "NVIDIA GPU detected. Setting {}=1",
+            open_tv_lib::utils::NVIDIA_ENV_VAR
+        );
+        let already_set = env::var_os(open_tv_lib::utils::NVIDIA_ENV_VAR).is_some();
+        let _ = open_tv_lib::utils::ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR.set(already_set);
+        if !already_set {
+            unsafe {
+                env::set_var(open_tv_lib::utils::NVIDIA_ENV_VAR, "1");
+            }
         }
     }
 }

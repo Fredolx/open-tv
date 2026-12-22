@@ -321,8 +321,10 @@ fn toggle_source(value: bool, source_id: i64) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn delete_database() -> Result<(), String> {
-    utils::create_nuke_request().map_err(map_err_frontend)
+fn delete_database(app: AppHandle) -> Result<(), String> {
+    utils::create_nuke_request().map_err(map_err_frontend)?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command(async)]

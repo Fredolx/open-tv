@@ -17,6 +17,8 @@ use reqwest::{
     header::{HeaderMap, HeaderValue},
 };
 use serde::Serialize;
+#[cfg(target_os = "linux")]
+use std::sync::OnceLock;
 use std::{
     env::{consts::OS, current_exe},
     fs::File,
@@ -39,6 +41,12 @@ const DEFAULT_USER_AGENT: &str = "Fred TV";
 
 static ILLEGAL_CHARS_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1F]"#).unwrap());
+
+#[cfg(target_os = "linux")]
+pub static ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR: OnceLock<bool> = OnceLock::new();
+
+#[cfg(target_os = "linux")]
+pub const NVIDIA_ENV_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";
 
 pub async fn refresh_source(source: Source) -> Result<()> {
     let id = source.id;
@@ -89,7 +97,7 @@ pub async fn download(
         .map_err(|e| log(format!("{:?}", e)));
 
     let headers = sql::get_channel_headers_by_id(channel.id.context("no channel id?")?)?;
-    let mut client = Client::builder();
+    let client = Client::builder().danger_accept_invalid_certs(true);
     let mut headers_map = HeaderMap::new();
     if let Some(headers) = headers.as_ref() {
         if let Some(origin) = headers.http_origin.as_ref() {
@@ -97,11 +105,6 @@ pub async fn download(
         }
         if let Some(referrer) = headers.referrer.as_ref() {
             headers_map.insert("Referer", HeaderValue::from_str(referrer)?);
-        }
-        if let Some(ignore_ssl) = headers.ignore_ssl {
-            if ignore_ssl {
-                client = client.danger_accept_invalid_certs(true);
-            }
         }
     }
     let user_agent = headers
@@ -316,8 +319,9 @@ pub fn is_container() -> bool {
 
 pub fn create_nuke_request() -> Result<()> {
     let path = get_nuke_path()?;
+    std::fs::create_dir_all(path.parent().context("no parent dir")?)?;
     File::create(path)?;
-    std::process::exit(0);
+    Ok(())
 }
 
 fn get_nuke_path() -> Result<PathBuf> {

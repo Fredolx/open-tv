@@ -31,7 +31,6 @@ RUN npm run tauri build -- --bundles deb
 FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
-ENV WEBKIT_DISABLE_DMABUF_RENDERER=1
 
 WORKDIR /tmp
 
