@@ -9,11 +9,7 @@ use chrono::Local;
 use std::sync::LazyLock;
 use std::{env::consts::OS, path::Path, process::Stdio};
 use tauri::State;
-use tokio::sync::Mutex;
-use tokio::{
-    io::{AsyncBufReadExt, BufReader},
-    process::Command,
-};
+use tokio::{process::Command, sync::Mutex};
 use tokio_util::sync::CancellationToken;
 
 const ARG_SAVE_POSITION_ON_QUIT: &str = "--save-position-on-quit";
@@ -81,7 +77,7 @@ pub async fn play(
     }
 
     let mut cmd = Command::new(MPV_PATH.clone());
-    cmd.args(args).stdout(Stdio::piped()).kill_on_drop(true);
+    cmd.args(args).stdout(Stdio::null()).kill_on_drop(true);
 
     #[cfg(target_os = "linux")]
     if crate::utils::ALREADY_SET_NV_EXPLICIT_SYNC_ENV_VAR.get() == Some(&false) {
@@ -108,28 +104,7 @@ pub async fn play(
             if status.success() {
                 Ok(())
             } else {
-                let stdout = cmd.stdout.take();
-                if stdout.is_none() {
-                     Ok(())
-                } else {
-                    let stdout = stdout.context("no stdout")?;
-                    let mut error: String = String::new();
-                    let mut lines = BufReader::new(stdout).lines();
-                    let mut first = true;
-                    while let Some(line) = lines.next_line().await? {
-                        error += &line;
-                        if !first {
-                            error += "\n";
-                        } else {
-                            first = false;
-                        }
-                    }
-                    if error != "" {
-                        Err(anyhow::anyhow!(error))
-                    } else {
-                        Err(anyhow::anyhow!("Mpv encountered an unknown error"))
-                    }
-                }
+                Err(anyhow::anyhow!("mpv failed: {status}"))
             }
         },
         _ = token.cancelled() => {
