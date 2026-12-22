@@ -187,7 +187,8 @@ pub async fn get_xtream(mut source: Source, wipe: bool) -> Result<()> {
             Ok(_) => {}
             Err(e) => log::log(format!("Failed to rollback tx: {:?}", e)),
         }
-        return Err(errors.remove(0).context("Too many Xtream requests failed"));
+        let errors: Vec<String> = errors.iter().map(|e| format!("{:?}", e)).collect();
+        bail!("Too many Xtream requests failed\n\n{}", errors.join("\n\n"));
     }
     if wipe {
         sql::restore_preserve(&tx, source.id.context("no source id")?, channel_preserve)?;
