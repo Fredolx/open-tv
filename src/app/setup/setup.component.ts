@@ -172,13 +172,14 @@ export class SetupComponent {
       this.toastr.info("Since the given URL lacked a protocol, http was assumed");
     }
     let url = new URL(this.source.url);
-    if (url.pathname == "/") {
+    if (!url.pathname.endsWith(".php")) {
       let result = await this.modalService.open(ConfirmModalComponent, {
         keyboard: false,
         backdrop: "static",
       }).result;
       if (result == "correct") {
-        url.pathname = "/player_api.php";
+        if (!url.pathname.endsWith("/")) url.pathname += "/";
+        url.pathname += "player_api.php";
         this.source.url = url.toString();
       }
     }

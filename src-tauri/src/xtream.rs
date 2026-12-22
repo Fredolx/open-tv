@@ -23,7 +23,6 @@ use rusqlite::Transaction;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::str::FromStr;
 use tokio::join;
 use url::Url;
 
@@ -112,11 +111,8 @@ struct XtreamEPGItem {
 
 fn build_xtream_url(source: &mut Source) -> Result<Url> {
     let mut url = Url::parse(&source.url.clone().context("Missing URL")?)?;
-    source.url_origin = Some(
-        Url::from_str(&source.url.clone().unwrap())?
-            .origin()
-            .ascii_serialization(),
-    );
+    let (base, _) = url.as_str().rsplit_once('/').context("Invalid URL")?;
+    source.url_origin = Some(base.to_string());
     url.query_pairs_mut()
         .append_pair(
             "username",
