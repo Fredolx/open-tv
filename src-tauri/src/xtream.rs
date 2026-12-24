@@ -103,10 +103,13 @@ struct XtreamEPGItem {
     title: String,
     description: String,
     start_timestamp: serde_json::Value,
+    #[serde(default)]
     stop_timestamp: serde_json::Value,
     now_playing: u8,
     has_archive: u8,
     start: String,
+    #[serde(default)]
+    end: serde_json::Value,
 }
 
 fn build_xtream_url(source: &mut Source) -> Result<Url> {
@@ -551,8 +554,9 @@ fn is_valid_epg(epg: &EPG, now: &DateTime<Local>) -> Result<bool> {
 fn xtream_epg_to_epg(epg: XtreamEPGItem, url: &Url, stream_id: &str) -> Result<EPG> {
     let start_timestamp =
         get_serde_json_i64(&epg.start_timestamp).context("no valid start timestamp")?;
-    let end_timestamp =
-        get_serde_json_i64(&epg.stop_timestamp).context("no valid end timestamp")?;
+    let end_timestamp = get_serde_json_i64(&epg.stop_timestamp)
+        .or_else(|| get_timestamp_from_end(&epg, start_timestamp))
+        .context("no valid end timestamp")?;
     Ok(EPG {
         epg_id: get_serde_json_string(&epg.id).context("no epg id")?,
         title: String::from_utf8(BASE64_STANDARD.decode(&epg.title)?)?,
@@ -577,6 +581,12 @@ fn xtream_epg_to_epg(epg: XtreamEPGItem, url: &Url, stream_id: &str) -> Result<E
         has_archive: epg.has_archive == 1,
         now_playing: epg.now_playing == 1,
     })
+}
+
+fn get_timestamp_from_end(epg: &XtreamEPGItem, start_timestamp: i64) -> Option<i64> {
+    let start = NaiveDateTime::parse_from_str(&epg.start, "%Y-%m-%d %H:%M:%S").ok()?;
+    let end = NaiveDateTime::parse_from_str(epg.end.as_str()?, "%Y-%m-%d %H:%M:%S").ok()?;
+    Some(start_timestamp + (end - start).num_seconds())
 }
 
 fn get_timeshift_url_base(source: &Source) -> Result<Url> {
