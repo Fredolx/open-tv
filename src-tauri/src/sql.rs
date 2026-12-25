@@ -1753,7 +1753,7 @@ pub fn restore_preserve(
                 params![
                     item.favorite,
                     item.last_watched,
-                    item.hidden,
+                    item.hidden.unwrap_or(false),
                     item.name,
                     source_id
                 ],
