@@ -1,6 +1,5 @@
 use crate::log;
 use crate::media_type;
-use crate::source_type;
 use crate::sql;
 use crate::sql::insert_season;
 use crate::types::Channel;
@@ -11,19 +10,21 @@ use crate::types::Source;
 use crate::types::XtreamStatus;
 use crate::utils::get_local_time;
 use crate::utils::get_user_agent_from_source;
+use crate::utils::{check_channel_drop, check_missing_sections};
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use chrono::DateTime;
 use chrono::Local;
 use chrono::NaiveDateTime;
-use futures::future::join_all;
 use reqwest::Client;
 use rusqlite::Transaction;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::time::Duration;
 use tokio::join;
+use tokio::time::timeout;
 use url::Url;
 
 const GET_LIVE_STREAMS: &str = "get_live_streams";
@@ -36,6 +37,7 @@ const GET_VOD_CATEGORIES: &str = "get_vod_categories";
 const GET_EPG: &str = "get_simple_data_table";
 const LIVE_STREAM_EXTENSION: &str = "ts";
 const NO_SEASON_NUMBER: i64 = -9999;
+const EXPIRY_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct XtreamStream {
@@ -150,7 +152,9 @@ pub async fn get_xtream(mut source: Source, wipe: bool) -> Result<()> {
     let mut sql = sql::get_conn()?;
     let tx = sql.transaction()?;
     let mut channel_preserve: Vec<ChannelPreserve> = Vec::new();
+    let mut counts_before: HashMap<u8, usize> = HashMap::new();
     if wipe {
+        counts_before = sql::count_channels_by_media_type(&tx, source.id.context("no source id")?)?;
         channel_preserve =
             sql::get_preserve(&tx, source.id.context("no source id")?).unwrap_or_default();
         sql::wipe(&tx, source.id.context("Source should have id")?)?;
@@ -181,15 +185,20 @@ pub async fn get_xtream(mut source: Source, wipe: bool) -> Result<()> {
             log::log(format!("{:?}", e));
             errors.push(e);
         });
+    let errors: Vec<String> = errors.iter().map(|e| format!("{:?}", e)).collect();
     if errors.len() > 2 {
         match tx.rollback() {
             Ok(_) => {}
             Err(e) => log::log(format!("Failed to rollback tx: {:?}", e)),
         }
-        let errors: Vec<String> = errors.iter().map(|e| format!("{:?}", e)).collect();
         bail!("Too many Xtream requests failed\n\n{}", errors.join("\n\n"));
     }
     if wipe {
+        let counts_after =
+            sql::count_channels_by_media_type(&tx, source.id.context("no source id")?)?;
+        check_missing_sections(&counts_before, &counts_after)
+            .and_then(|_| check_channel_drop(&counts_before, &counts_after))
+            .map_err(|e| anyhow!("{e}\n\n{}", errors.join("\n\n")))?;
         sql::restore_preserve(&tx, source.id.context("no source id")?, channel_preserve)?;
     }
     sql::analyze(&tx)?;
@@ -615,25 +624,12 @@ fn get_timeshift_url(
     Ok(url.to_string())
 }
 
-async fn get_status(source: &mut Source) -> Result<(i64, XtreamStatus)> {
-    let url = build_xtream_url(source)?;
+pub async fn get_expiry(source_id: i64) -> Result<Option<i64>> {
+    let mut source = sql::get_source_from_id(source_id)?;
+    let url = build_xtream_url(&mut source)?;
     let user_agent = get_user_agent_from_source(&source)?;
-    let data = fetch_json::<XtreamStatus>(url, &user_agent).await?;
-    Ok((source.id.context("no id")?, data))
-}
-
-pub async fn get_all_expiries() -> Result<HashMap<i64, i64>> {
-    let mut sources = sql::get_sources_by_type(source_type::XTREAM)?;
-    let to_await = sources.iter_mut().map(|source| get_status(source));
-    let results: Vec<std::result::Result<(i64, XtreamStatus), anyhow::Error>> =
-        join_all(to_await).await;
-    let statuses: HashMap<i64, i64> = results
-        .into_iter()
-        .flatten()
-        .filter_map(|(id, status)| {
-            let exp_date = get_serde_json_i64(&status.user_info.exp_date)?;
-            Some((id, exp_date))
-        })
-        .collect();
-    Ok(statuses)
+    let status = timeout(EXPIRY_TIMEOUT, fetch_json::<XtreamStatus>(url, &user_agent))
+        .await
+        .context("Timed out while getting expiry")??;
+    Ok(get_serde_json_i64(&status.user_info.exp_date))
 }

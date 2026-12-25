@@ -45,7 +45,6 @@ warp = { version = "0.4", features = ["server"] }
 if-addrs = "0.16"
 tokio-util = "0.7"
 indexmap = "2.15"
-futures = "0.3"
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 shell-words = "1.1"
 [target.'cfg(target_os = "windows")'.dependencies]

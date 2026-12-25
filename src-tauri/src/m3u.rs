@@ -16,7 +16,7 @@ use crate::{
     log, media_type, source_type,
     sql::{self, set_channel_group_id},
     types::{self, ChannelHttpHeaders},
-    utils::get_user_agent_from_source,
+    utils::{check_channel_drop, get_user_agent_from_source},
 };
 
 static NAME_REGEX: LazyLock<Regex> =
@@ -58,8 +58,10 @@ pub fn read_m3u8(mut source: Source, wipe: bool) -> Result<()> {
     let mut lines = reader.lines().enumerate();
     let mut sql = sql::get_conn()?;
     let mut channel_preserve: Vec<ChannelPreserve> = Vec::new();
+    let mut counts_before: HashMap<u8, usize> = HashMap::new();
     let tx = sql.transaction()?;
     if wipe {
+        counts_before = sql::count_channels_by_media_type(&tx, source.id.context("no source id")?)?;
         channel_preserve =
             sql::get_preserve(&tx, source.id.context("no source id")?).unwrap_or_default();
         sql::wipe(&tx, source.id.context("no source id")?)?;
@@ -107,7 +109,12 @@ pub fn read_m3u8(mut source: Source, wipe: bool) -> Result<()> {
         }
     }
     try_commit_channel(&mut processing, &tx);
+    let counts_after = sql::count_channels_by_media_type(&tx, processing.source_id)?;
+    if counts_after.is_empty() {
+        bail!("No channels were found in the playlist");
+    }
     if wipe {
+        check_channel_drop(&counts_before, &counts_after)?;
         sql::restore_preserve(&tx, source.id.context("no source id")?, channel_preserve)?;
     }
     sql::analyze(&tx)?;

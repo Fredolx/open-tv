@@ -81,7 +81,7 @@ pub async fn play(
     cmd.args(args).stdout(Stdio::null()).kill_on_drop(true);
 
     #[cfg(target_os = "linux")]
-    cmd.env_remove(crate::utils::NVIDIA_ENV_VAR);
+    cmd.env_remove(crate::utils::NVIDIA_FIX_WAYLAND_ENV_VAR);
 
     let mut cmd = cmd.spawn()?;
 

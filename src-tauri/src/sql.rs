@@ -1175,16 +1175,6 @@ pub fn get_sources() -> Result<Vec<Source>> {
     Ok(sources)
 }
 
-pub fn get_sources_by_type(source_type: u8) -> Result<Vec<Source>> {
-    let sql = get_conn()?;
-    let sources: Vec<Source> = sql
-        .prepare("SELECT * FROM sources WHERE source_type = ?")?
-        .query_map([source_type], row_to_source)?
-        .filter_map(Result::ok)
-        .collect();
-    Ok(sources)
-}
-
 pub fn get_enabled_sources() -> Result<Vec<Source>> {
     let sql = get_conn()?;
     let sources: Vec<Source> = sql
@@ -1610,6 +1600,25 @@ pub fn update_source(source: Source) -> Result<()> {
         ],
     )?;
     Ok(())
+}
+
+pub fn count_channels_by_media_type(
+    tx: &Transaction,
+    source_id: i64,
+) -> Result<HashMap<u8, usize>> {
+    let counts = tx
+        .prepare(
+            r#"
+              SELECT media_type, COUNT(*)
+              FROM channels
+              WHERE source_id = ?
+              AND series_id IS NULL
+              GROUP BY media_type
+            "#,
+        )?
+        .query_map(params![source_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<HashMap<u8, usize>, rusqlite::Error>>()?;
+    Ok(counts)
 }
 
 pub fn wipe(tx: &Transaction, id: i64) -> Result<()> {

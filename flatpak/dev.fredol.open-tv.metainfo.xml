@@ -42,6 +42,8 @@
         <li>Fixed the playing indicator disappearing when navigating</li>
         <li>Fixed deb and rpm upgrades conflicting with the old open-tv package</li>
         <li>Fred TV will now try to play any stream or parse any source even if it's super janky</li>
+        <li>Improved refresh so that partial refreshes fail instead of commiting</li>
+        <li>Fixed the nuke, not working (again)</li>
         <li>Updated all libs</li>
       </ul>
     </description>

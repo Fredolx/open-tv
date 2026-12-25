@@ -75,8 +75,7 @@ export class SettingsComponent {
   ngOnInit(): void {
     this.getSettings();
     this.getSources();
-    if (this.memory.XtreamSourceIds.size > 0)
-      this.getExpiries();
+    this.getExpiries();
   }
 
   getSettings() {
@@ -106,8 +105,10 @@ export class SettingsComponent {
   }
 
   getExpiries() {
-    invoke("get_all_expiries").then(expiries => {
-      this.expiries = expiries as Record<number, number>;
+    this.memory.XtreamSourceIds.forEach(sourceId => {
+      invoke("get_expiry", { sourceId })
+        .then(expiry => this.expiries[sourceId] = expiry as number)
+        .catch(e => console.error(e));
     });
   }
 

@@ -58,7 +58,7 @@
       Re-stream
     </button>
     <button mat-menu-item
-      [hidden]="channel?.media_type == mediaTypeEnum.group || channel?.media_type == mediaTypeEnum.season"
+      [hidden]="channel?.media_type == mediaTypeEnum.group || channel?.media_type == mediaTypeEnum.season || channel?.media_type == mediaTypeEnum.serie"
       (click)="copyURL()">Copy URL</button>
     <button [hidden]="!isCustom()" mat-menu-item (click)="delete()">Delete</button>
   </ng-template>

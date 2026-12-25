@@ -1,7 +1,7 @@
 use crate::types::{AppState, Channel, ChannelPreserve};
 use crate::{
     log::log,
-    m3u,
+    m3u, media_type,
     settings::{get_default_record_path, get_settings},
     source_type, sql,
     types::Source,
@@ -18,6 +18,7 @@ use reqwest::{
 };
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     env::{consts::OS, current_exe},
     fs::File,
     path::{Path, PathBuf},
@@ -36,12 +37,17 @@ const MACOS_POTENTIAL_PATHS: [&str; 3] = [
 ];
 
 const DEFAULT_USER_AGENT: &str = "Fred TV";
+const REFRESH_CANCELLED: &str = "The refresh was cancelled. Please remove and re-add the source(s) if the drop in channels is expected.";
 
 static ILLEGAL_CHARS_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1F]"#).unwrap());
 
 #[cfg(target_os = "linux")]
-pub const NVIDIA_ENV_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";
+pub const NVIDIA_FIX_WAYLAND_ENV_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";
+#[cfg(target_os = "linux")]
+pub const NVIDIA_FIX_X11_ENV_VAR: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+#[cfg(target_os = "linux")]
+pub const WAYLAND_ENV_VAR: &str = "WAYLAND_DISPLAY";
 
 pub async fn refresh_source(source: Source) -> Result<()> {
     let id = source.id;
@@ -60,8 +66,38 @@ pub async fn refresh_source(source: Source) -> Result<()> {
 
 pub async fn refresh_all() -> Result<()> {
     let sources = sql::get_sources()?;
+    let mut errors: Vec<String> = Vec::new();
     for source in sources {
-        refresh_source(source).await?;
+        let name = source.name.clone();
+        if let Err(e) = refresh_source(source).await {
+            let error = format!("{:?}", e.context(format!("Failed to refresh {name}")));
+            log(error.clone());
+            errors.push(error);
+        }
+    }
+    if !errors.is_empty() {
+        bail!(errors.join("\n\n"));
+    }
+    Ok(())
+}
+
+pub fn check_missing_sections(
+    before: &HashMap<u8, usize>,
+    after: &HashMap<u8, usize>,
+) -> Result<()> {
+    for (media_type, name) in media_type::SECTIONS {
+        if before.contains_key(&media_type) && !after.contains_key(&media_type) {
+            bail!("The provider did not return any {name}. {REFRESH_CANCELLED}");
+        }
+    }
+    Ok(())
+}
+
+pub fn check_channel_drop(before: &HashMap<u8, usize>, after: &HashMap<u8, usize>) -> Result<()> {
+    let before: usize = before.values().sum();
+    let after: usize = after.values().sum();
+    if after * 4 < before {
+        bail!("The provider only returned {after} channels out of {before}. {REFRESH_CANCELLED}");
     }
     Ok(())
 }
@@ -356,7 +392,21 @@ pub fn get_user_agent_from_source(source: &Source) -> Result<String> {
 
 #[cfg(test)]
 mod test_utils {
-    use super::sanitize;
+    use std::collections::HashMap;
+
+    use super::{check_channel_drop, check_missing_sections, sanitize};
+    use crate::media_type::{LIVESTREAM, MOVIE};
+
+    #[test]
+    fn test_partial_refresh() {
+        let full = HashMap::from([(LIVESTREAM, 50), (MOVIE, 50)]);
+        let live_only = HashMap::from([(LIVESTREAM, 50)]);
+        let tiny = HashMap::from([(LIVESTREAM, 12), (MOVIE, 12)]);
+        assert!(check_missing_sections(&live_only, &full).is_ok());
+        assert!(check_missing_sections(&full, &live_only).is_err());
+        assert!(check_channel_drop(&full, &live_only).is_ok());
+        assert!(check_channel_drop(&full, &tiny).is_err());
+    }
 
     #[test]
     fn test_sanitize() {

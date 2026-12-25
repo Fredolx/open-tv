@@ -3,6 +3,8 @@
 use anyhow::{Context, Result};
 use open_tv_lib::log;
 #[cfg(target_os = "linux")]
+use open_tv_lib::utils;
+#[cfg(target_os = "linux")]
 use std::env;
 #[cfg(target_os = "linux")]
 use std::path::Path;
@@ -20,12 +22,14 @@ fn main() -> Result<()> {
 #[cfg(target_os = "linux")]
 pub fn apply_gpu_fixes() {
     if Path::new("/proc/driver/nvidia").exists() {
-        eprintln!(
-            "NVIDIA GPU detected. Setting {}=1",
-            open_tv_lib::utils::NVIDIA_ENV_VAR
-        );
+        let env_var = if env::var_os(utils::WAYLAND_ENV_VAR).is_some() {
+            utils::NVIDIA_FIX_WAYLAND_ENV_VAR
+        } else {
+            utils::NVIDIA_FIX_X11_ENV_VAR
+        };
+        eprintln!("NVIDIA GPU detected. Setting {env_var}=1");
         unsafe {
-            env::set_var(open_tv_lib::utils::NVIDIA_ENV_VAR, "1");
+            env::set_var(env_var, "1");
         }
     }
 }

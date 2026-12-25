@@ -70,7 +70,9 @@ fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Chi
         if !http_headers.is_empty() {
             command.args(["-headers", &http_headers]);
         }
-        command.args(["-tls_verify", "0"]);
+        if url.starts_with("https") {
+            command.args(["-tls_verify", "0"]);
+        }
         if channel.media_type == media_type::LIVESTREAM {
             command.args(RECONNECT_ARGS);
             if is_ts_stream(&url) {
