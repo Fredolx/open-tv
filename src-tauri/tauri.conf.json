@@ -1,6 +1,6 @@
 {
   "productName": "Fred TV",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "identifier": "dev.fredol.open-tv",
   "build": {
     "frontendDist": "../dist/open-tv/browser",
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "Fred TV (v1.9.1)",
+        "title": "Fred TV (v1.9.2)",
         "width": 800,
         "height": 600,
         "resizable": true,

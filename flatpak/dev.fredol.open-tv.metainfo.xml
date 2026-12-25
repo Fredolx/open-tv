@@ -29,6 +29,23 @@
   </categories>
   <launchable type="desktop-id">dev.fredol.open-tv.desktop</launchable>
   <releases>
+  <release version="1.9.2" date="2026-12-25">
+    <description>
+      <ul>
+        <li>Added expiry date of Xtream sources in settings</li>
+        <li>Added a "Copy URL" option to the channel right-click menu</li>
+        <li>Improved livestream stability; the streams should be able to reconnect more often instead of exiting</li>
+        <li>Fixed NVIDIA related bugs on Linux</li>
+        <li>Fixed favorites restore on older versions</li>
+        <li>Fixed a bug where some Xtream URLs could not be processed</li>
+        <li>Fixed Xtream EPG and catchup for providers with missing end times</li>
+        <li>Fixed the playing indicator disappearing when navigating</li>
+        <li>Fixed deb and rpm upgrades conflicting with the old open-tv package</li>
+        <li>Fred TV will now try to play any stream or parse any source even if it's super janky</li>
+        <li>Updated all libs</li>
+      </ul>
+    </description>
+  </release>
   <release version="1.9.1" date="2026-01-18">
     <description>
       <ul>
