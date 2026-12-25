@@ -41,6 +41,8 @@ const REFRESH_CANCELLED: &str = "The refresh was cancelled. Please remove and re
 
 static ILLEGAL_CHARS_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1F]"#).unwrap());
+static XTREAM_LIVE_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(/live)?/[^/]+/[^/]+/\d+$").unwrap());
 
 #[cfg(target_os = "linux")]
 pub const NVIDIA_FIX_WAYLAND_ENV_VAR: &str = "__NV_DISABLE_EXPLICIT_SYNC";
@@ -348,8 +350,22 @@ pub fn is_container() -> bool {
     std::env::var("container").is_ok()
 }
 
-pub fn is_ts_stream(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|url| url.path().to_lowercase().ends_with(".ts"))
+pub fn is_ts_stream(url: &str, source_url: Option<&str>) -> bool {
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    let path = url.path().to_lowercase();
+    let source_url = source_url.unwrap_or_default();
+    if path.ends_with(".m3u8")
+        || source_url.contains("output=m3u8")
+        || source_url.contains("output=hls")
+    {
+        return false;
+    }
+    path.ends_with(".ts")
+        || XTREAM_LIVE_REGEX.is_match(&path)
+        || source_url.contains("output=ts")
+        || source_url.contains("output=mpegts")
 }
 
 pub fn create_nuke_request() -> Result<()> {
@@ -394,7 +410,7 @@ pub fn get_user_agent_from_source(source: &Source) -> Result<String> {
 mod test_utils {
     use std::collections::HashMap;
 
-    use super::{check_channel_drop, check_missing_sections, sanitize};
+    use super::{check_channel_drop, check_missing_sections, is_ts_stream, sanitize};
     use crate::media_type::{LIVESTREAM, MOVIE};
 
     #[test]
@@ -406,6 +422,21 @@ mod test_utils {
         assert!(check_missing_sections(&full, &live_only).is_err());
         assert!(check_channel_drop(&full, &live_only).is_ok());
         assert!(check_channel_drop(&full, &tiny).is_err());
+    }
+
+    #[test]
+    fn test_is_ts_stream() {
+        let ts = Some("http://a.b/get.php?username=u&password=p&output=ts");
+        let hls = Some("http://a.b/get.php?username=u&password=p&output=m3u8");
+        assert!(is_ts_stream("http://a.b/live/u/p/1.ts", None));
+        assert!(is_ts_stream("http://a.b:80/u/p/1", None));
+        assert!(is_ts_stream("http://a.b/live/u/p/1", None));
+        assert!(is_ts_stream("http://a.b/play/token", ts));
+        assert!(is_ts_stream("http://a.b/play/1.mp4?a=b", ts));
+        assert!(!is_ts_stream("http://a.b/play/token", hls));
+        assert!(!is_ts_stream("http://a.b/live/u/p/1", hls));
+        assert!(!is_ts_stream("http://a.b/play/token", None));
+        assert!(!is_ts_stream("http://a.b/u/p/1.m3u8", ts));
     }
 
     #[test]

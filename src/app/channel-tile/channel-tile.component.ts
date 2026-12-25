@@ -85,7 +85,7 @@ export class ChannelTileComponent implements OnDestroy, AfterViewInit {
     this.renderer.setStyle(element, "background", background);
   }
 
-  async click(record = false) {
+  async click(record = false, safeMode = false) {
     if (this.isPlaying()) {
       try {
         await invoke("cancel_play", { sourceId: this.channel?.source_id, channelId: this.channel?.id });
@@ -135,7 +135,7 @@ export class ChannelTileComponent implements OnDestroy, AfterViewInit {
     this.memory.Playing.add(key);
     this.memory.SetFocus.next(this.id);
     try {
-      await invoke("play", { channel: this.channel, record: record, recordPath: file });
+      await invoke("play", { channel: this.channel, record: record, recordPath: file, safeMode: safeMode });
     } catch (e) {
       this.error.handleError(e);
     }

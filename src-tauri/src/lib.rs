@@ -215,9 +215,10 @@ async fn play(
     channel: Channel,
     record: bool,
     record_path: Option<String>,
+    safe_mode: bool,
     state: State<'_, Mutex<AppState>>,
 ) -> Result<(), String> {
-    mpv::play(channel, record, record_path, state)
+    mpv::play(channel, record, record_path, safe_mode, state)
         .await
         .map_err(map_err_frontend)
 }

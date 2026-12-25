@@ -94,6 +94,7 @@ export class EpgModalItemComponent implements OnDestroy {
       await invoke("play", {
         channel: channel,
         record: false,
+        safeMode: false,
       });
     } catch (e) {
       console.error(e);

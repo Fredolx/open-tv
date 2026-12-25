@@ -301,7 +301,11 @@ fn get_channel_from_lines(
 }
 
 fn get_media_type(url: String) -> u8 {
-    let media_type = if url.ends_with(".mp4") || url.ends_with(".mkv") {
+    let media_type = if url.ends_with(".mp4")
+        || url.ends_with(".mkv")
+        || url.contains("/movie/")
+        || url.contains("/series/")
+    {
         media_type::MOVIE
     } else {
         media_type::LIVESTREAM
@@ -314,11 +318,25 @@ mod test_m3u {
     use std::{env, time::Instant};
 
     use crate::{
-        m3u::{get_channel_from_lines, get_m3u8_from_link},
+        m3u::{get_channel_from_lines, get_m3u8_from_link, get_media_type},
+        media_type,
         types::Source,
     };
 
     use super::read_m3u8;
+
+    #[test]
+    fn test_get_media_type() {
+        for (url, expected) in [
+            ("http://a.b/movie/u/p/1.ts", media_type::MOVIE),
+            ("http://a.b/series/u/p/1", media_type::MOVIE),
+            ("http://a.b/1.mkv", media_type::MOVIE),
+            ("http://a.b/u/p/1", media_type::LIVESTREAM),
+            ("http://a.b/live/u/p/1.ts", media_type::LIVESTREAM),
+        ] {
+            assert_eq!(get_media_type(url.to_string()), expected);
+        }
+    }
 
     #[test]
     fn test_get_channel_from_lines() {

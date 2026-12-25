@@ -27,17 +27,21 @@ use crate::{
 
 const WAN_IP_API: &str = "https://api.ipify.org";
 const FFMPEG_BIN_NAME: &str = "ffmpeg";
-const RECONNECT_ARGS: [&str; 10] = [
-    "-reconnect",
-    "1",
-    "-reconnect_streamed",
-    "1",
+const RECONNECT_ARGS: [&str; 6] = [
     "-reconnect_on_network_error",
     "1",
     "-reconnect_on_http_error",
     "429,5xx",
     "-reconnect_delay_max",
     "7",
+];
+const RECONNECT_TS_ARGS: [&str; 6] = [
+    "-reconnect",
+    "1",
+    "-reconnect_streamed",
+    "1",
+    "-reconnect_at_eof",
+    "1",
 ];
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -60,7 +64,7 @@ fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Chi
         }
         if let Some(user_agent) = headers
             .user_agent
-            .or_else(|| source.and_then(|s| s.stream_user_agent))
+            .or_else(|| source.as_ref().and_then(|s| s.stream_user_agent.clone()))
         {
             http_headers += &format!("User-Agent: {user_agent}\r\n");
         }
@@ -73,11 +77,10 @@ fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Chi
         if url.starts_with("https") {
             command.args(["-tls_verify", "0"]);
         }
-        if channel.media_type == media_type::LIVESTREAM {
-            command.args(RECONNECT_ARGS);
-            if is_ts_stream(&url) {
-                command.args(["-reconnect_at_eof", "1"]);
-            }
+        command.args(RECONNECT_ARGS);
+        let source_url = source.as_ref().and_then(|s| s.url.as_deref());
+        if channel.media_type == media_type::LIVESTREAM && is_ts_stream(&url, source_url) {
+            command.args(RECONNECT_TS_ARGS);
         }
     }
     let child = command
@@ -194,7 +197,7 @@ pub async fn watch_self(port: u16, state: State<'_, Mutex<AppState>>) -> Result<
         episode_num: None,
         hidden: Some(false),
     };
-    mpv::play(channel, false, None, state).await
+    mpv::play(channel, false, None, false, state).await
 }
 
 pub fn share_restream(address: String, channel: Channel, path: String) -> Result<()> {
