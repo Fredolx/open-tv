@@ -267,9 +267,10 @@ fn get_filename(channel_name: String, url: String) -> Result<String> {
 }
 
 fn get_extension(url: String) -> String {
-    url.rsplit(".")
+    let path = url.split('?').next().unwrap_or_default();
+    path.rsplit('.')
         .next()
-        .filter(|ext| !ext.starts_with("php?"))
+        .filter(|ext| !ext.contains('/') && *ext != "php")
         .unwrap_or("mp4")
         .to_string()
 }
@@ -355,8 +356,12 @@ pub fn is_ts_stream(url: &str, source_url: Option<&str>) -> bool {
         return false;
     };
     let path = url.path().to_lowercase();
+    let query = url.query().unwrap_or_default().to_lowercase();
     let source_url = source_url.unwrap_or_default();
     if path.ends_with(".m3u8")
+        || query.contains("m3u8")
+        || query.contains("output=hls")
+        || query.contains("output_format=hls")
         || source_url.contains("output=m3u8")
         || source_url.contains("output=hls")
     {
@@ -410,7 +415,9 @@ pub fn get_user_agent_from_source(source: &Source) -> Result<String> {
 mod test_utils {
     use std::collections::HashMap;
 
-    use super::{check_channel_drop, check_missing_sections, is_ts_stream, sanitize};
+    use super::{
+        check_channel_drop, check_missing_sections, get_extension, is_ts_stream, sanitize,
+    };
     use crate::media_type::{LIVESTREAM, MOVIE};
 
     #[test]
@@ -422,6 +429,18 @@ mod test_utils {
         assert!(check_missing_sections(&full, &live_only).is_err());
         assert!(check_channel_drop(&full, &live_only).is_ok());
         assert!(check_channel_drop(&full, &tiny).is_err());
+    }
+
+    #[test]
+    fn test_get_extension() {
+        for (url, expected) in [
+            ("http://a.b/movie/u/p/1.mkv", "mkv"),
+            ("http://a.b/1.mkv?token=a.b", "mkv"),
+            ("http://a.b/movie/u/p/1", "mp4"),
+            ("http://a.b/movie.php?id=1", "mp4"),
+        ] {
+            assert_eq!(get_extension(url.to_string()), expected);
+        }
     }
 
     #[test]
@@ -437,6 +456,10 @@ mod test_utils {
         assert!(!is_ts_stream("http://a.b/live/u/p/1", hls));
         assert!(!is_ts_stream("http://a.b/play/token", None));
         assert!(!is_ts_stream("http://a.b/u/p/1.m3u8", ts));
+        assert!(!is_ts_stream("http://a.b/u/p/1?output_format=hls", None));
+        assert!(!is_ts_stream("http://a.b/u/p/1?output=hls", None));
+        assert!(is_ts_stream("http://a.b/u/p/1?token=hls1", None));
+        assert!(!is_ts_stream("http://a.b/u/p/1?output_format=m3u8", ts));
     }
 
     #[test]

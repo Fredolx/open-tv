@@ -37,6 +37,11 @@ static HTTP_REFERRER_REGEX: LazyLock<Regex> =
 static HTTP_USER_AGENT_REGEX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"http-user-agent=(?P<user_agent>.+)"#).unwrap());
 
+const MOVIE_PATHS: [&str; 4] = ["/movie/", "/movies/", "/series/", "/vod/"];
+const MOVIE_EXTENSIONS: [&str; 9] = [
+    ".mp4", ".mkv", ".avi", ".mov", ".m4v", ".webm", ".mpg", ".mpeg", ".wmv",
+];
+
 struct M3UProcessing {
     channel_line: Option<String>,
     channel_headers: Option<ChannelHttpHeaders>,
@@ -301,16 +306,21 @@ fn get_channel_from_lines(
 }
 
 fn get_media_type(url: String) -> u8 {
-    let media_type = if url.ends_with(".mp4")
-        || url.ends_with(".mkv")
-        || url.contains("/movie/")
-        || url.contains("/series/")
+    let url = url.to_lowercase();
+    if url.contains("/live/") {
+        return media_type::LIVESTREAM;
+    }
+    if MOVIE_PATHS.iter().any(|path| url.contains(path)) {
+        return media_type::MOVIE;
+    }
+    let path = url.split('?').next().unwrap_or_default();
+    if MOVIE_EXTENSIONS
+        .iter()
+        .any(|ext| path.ends_with(ext) || url.ends_with(ext))
     {
-        media_type::MOVIE
-    } else {
-        media_type::LIVESTREAM
-    };
-    return media_type;
+        return media_type::MOVIE;
+    }
+    media_type::LIVESTREAM
 }
 
 #[cfg(test)]
@@ -331,8 +341,14 @@ mod test_m3u {
             ("http://a.b/movie/u/p/1.ts", media_type::MOVIE),
             ("http://a.b/series/u/p/1", media_type::MOVIE),
             ("http://a.b/1.mkv", media_type::MOVIE),
+            ("http://a.b/play/token.avi", media_type::MOVIE),
             ("http://a.b/u/p/1", media_type::LIVESTREAM),
+            ("http://a.b/movies/1", media_type::MOVIE),
+            ("http://a.b/vod/1.m3u8", media_type::MOVIE),
+            ("http://a.b/1.MKV?token=a.b", media_type::MOVIE),
+            ("http://a.b/play?file=1.webm", media_type::MOVIE),
             ("http://a.b/live/u/p/1.ts", media_type::LIVESTREAM),
+            ("http://a.b/live/u/p/1.mp4", media_type::LIVESTREAM),
         ] {
             assert_eq!(get_media_type(url.to_string()), expected);
         }

@@ -20,8 +20,6 @@ export const getDateFormatted = (): string => {
 };
 
 export const getExtension = (url: string): string => {
-  let split = url.split(".");
-  let last = split[split.length - 1];
-  if (split.length == 1 || last.startsWith("php?")) return "mp4";
-  else return last;
+  const extension = url.split("?")[0].split(".").pop()!;
+  return extension.includes("/") || extension == "php" ? "mp4" : extension;
 };
