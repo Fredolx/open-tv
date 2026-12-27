@@ -62,9 +62,12 @@
 
 .playing {
   background: #0048ff;
+}
+
+.playing.pulse {
   animation-name: pulse;
   animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
+  animation-iteration-count: 1;
   animation-duration: 2s;
 }
 
