@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use tauri::{AppHandle, Emitter, State};
 use tokio::{
     fs,
+    net::TcpListener,
     sync::{
         Mutex,
         oneshot::{self, Sender},
@@ -103,20 +104,17 @@ fn start_ffmpeg_listening(channel: Channel, restream_dir: PathBuf) -> Result<Chi
     Ok(child)
 }
 
-async fn start_web_server(
+fn start_web_server(
     restream_dir: PathBuf,
-    port: u16,
-) -> Result<(Sender<bool>, tokio::task::JoinHandle<()>)> {
+    listener: TcpListener,
+) -> (Sender<bool>, tokio::task::JoinHandle<()>) {
     let file_server = warp::fs::dir(restream_dir);
     let (tx, rx) = oneshot::channel::<bool>();
-    let server = warp::serve(file_server)
-        .bind(([0, 0, 0, 0], port))
-        .await
-        .graceful(async {
-            rx.await.ok();
-        });
+    let server = warp::serve(file_server).incoming(listener).graceful(async {
+        rx.await.ok();
+    });
     let handle = tokio::spawn(server.run());
-    return Ok((tx, handle));
+    (tx, handle)
 }
 
 pub async fn start_restream(
@@ -129,23 +127,37 @@ pub async fn start_restream(
     stop.store(false, std::sync::atomic::Ordering::Relaxed);
     let restream_dir = get_restream_folder()?;
     delete_old_segments(&restream_dir).await?;
-    let mut ffmpeg_child = start_ffmpeg_listening(channel, restream_dir.clone())?;
-    let (web_server_tx, web_server_handle) = start_web_server(restream_dir, port).await?;
+    let listener = TcpListener::bind(("0.0.0.0", port))
+        .await
+        .with_context(|| format!("Failed to open re-stream port {port}"))?;
+    let ffmpeg_child = start_ffmpeg_listening(channel, restream_dir.clone())?;
+    state.lock().await.restream_child = Some(ffmpeg_child);
+    let (web_server_tx, web_server_handle) = start_web_server(restream_dir, listener);
     let _ = app.emit("restream_started", true);
     while !stop.load(std::sync::atomic::Ordering::Relaxed)
-        && ffmpeg_child
-            .try_wait()
-            .map(|option| option.is_none())
-            .unwrap_or(true)
+        && is_ffmpeg_running(&state).await
         && !web_server_handle.is_finished()
     {
         tokio::time::sleep(Duration::from_millis(500)).await
     }
-    let _ = ffmpeg_child.kill();
+    kill_ffmpeg(&mut *state.lock().await);
     let _ = web_server_tx.send(true);
-    let _ = ffmpeg_child.wait();
     let _ = web_server_handle.await;
     Ok(())
+}
+
+async fn is_ffmpeg_running(state: &State<'_, Mutex<AppState>>) -> bool {
+    match state.lock().await.restream_child.as_mut() {
+        Some(child) => matches!(child.try_wait(), Ok(None)),
+        None => false,
+    }
+}
+
+pub fn kill_ffmpeg(state: &mut AppState) {
+    if let Some(mut child) = state.restream_child.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 pub async fn stop_restream(state: State<'_, Mutex<AppState>>) -> Result<()> {

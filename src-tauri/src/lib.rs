@@ -139,13 +139,17 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_app, event| match event {
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => {
+                let state = app.state::<Mutex<AppState>>();
+                restream::kill_ffmpeg(&mut *state.blocking_lock());
+            }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => {
                 if !*ENABLE_TRAY_ICON {
                     return;
                 }
-                let window = _app.get_webview_window("main").expect("no main window");
+                let window = app.get_webview_window("main").expect("no main window");
                 let _ = window.show();
                 let _ = window.set_focus();
             }

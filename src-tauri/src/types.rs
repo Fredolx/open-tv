@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    process::Child,
     sync::{Arc, atomic::AtomicBool},
     thread::JoinHandle,
 };
@@ -193,6 +194,7 @@ pub struct AppState {
     pub notify_stop: Arc<AtomicBool>,
     pub thread_handle: Option<JoinHandle<Result<(), anyhow::Error>>>,
     pub restream_stop_signal: Arc<AtomicBool>,
+    pub restream_child: Option<Child>,
 
     pub play_stop: HashMap<i64, IndexMap<String, CancellationToken>>,
 }
