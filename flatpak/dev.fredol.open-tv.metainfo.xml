@@ -29,7 +29,7 @@
   </categories>
   <launchable type="desktop-id">dev.fredol.open-tv.desktop</launchable>
   <releases>
-  <release version="1.9.2" date="2026-12-25">
+  <release version="1.9.2" date="2026-12-26">
     <description>
       <ul>
         <li>Added expiry date of Xtream sources in settings</li>
@@ -45,6 +45,14 @@
         <li>Fred TV will now try to play any stream or parse any source even if it's super janky</li>
         <li>Improved refresh so that partial refreshes fail instead of committing</li>
         <li>Fixed the nuke, not working (again)</li>
+        <li>Fixed xtream livestreams not working if they didn't support .ts livestreams</li>
+        <li>Fixed a bug where a recording could overwrite itself</li>
+        <li>Fixed the app freezing when a stream fails or drops</li>
+        <li>Fixed MPV parameters coming back after being cleared</li>
+        <li>Fixed M3U playlists with comments opening the wrong channel</li>
+        <li>Improved movie detection in M3U playlists</li>
+        <li>Fixed invalid file names for some movie and catchup downloads</li>
+        <li>Improved re-streaming; it now reconnects and uses the source's stream user agent</li>
         <li>Updated all libs</li>
       </ul>
     </description>

@@ -181,7 +181,9 @@ fn get_play_args(
     }
     let mut reconnect = ARG_RECONNECT.to_string();
     if channel.media_type == media_type::LIVESTREAM {
-        args.push(ARG_LOOP_PLAYLIST.to_string());
+        if !record {
+            args.push(ARG_LOOP_PLAYLIST.to_string());
+        }
         let url = channel.url.as_deref().context("no url")?;
         let source_url = source.as_ref().and_then(|s| s.url.as_deref());
         if !safe_mode && is_ts_stream(url, source_url) {
