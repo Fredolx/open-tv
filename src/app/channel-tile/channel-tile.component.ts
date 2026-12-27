@@ -60,6 +60,7 @@ export class ChannelTileComponent implements OnDestroy, AfterViewInit {
   viewModeEnum = ViewMode;
   subscriptions: Subscription[] = [];
   fade = false;
+  clicked = false;
 
   getPlayingKey() {
     return `${this.channel?.media_type}-${this.channel?.id}`;
@@ -132,6 +133,7 @@ export class ChannelTileComponent implements OnDestroy, AfterViewInit {
       if (!file) return;
     }
     const key = this.getPlayingKey();
+    this.clicked = true;
     this.memory.Playing.add(key);
     this.memory.SetFocus.next(this.id);
     try {
