@@ -29,6 +29,13 @@
   </categories>
   <launchable type="desktop-id">dev.fredol.open-tv.desktop</launchable>
   <releases>
+  <release version="1.9.3" date="2027-01-01">
+    <description>
+      <ul>
+        <li>Fixed high CPU usage while a stream is playing</li>
+      </ul>
+    </description>
+  </release>
   <release version="1.9.2" date="2026-12-26">
     <description>
       <ul>
