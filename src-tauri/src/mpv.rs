@@ -16,6 +16,7 @@ const ARG_SAVE_POSITION_ON_QUIT: &str = "--save-position-on-quit";
 const ARG_CACHE: &str = "--cache=";
 const ARG_NO: &str = "no";
 const ARG_RECORD: &str = "--stream-record=";
+const ARG_NO_SUBTITLES: &str = "--sid=no";
 const ARG_TITLE: &str = "--title=";
 const ARG_MSG_LEVEL: &str = "--msg-level=all=error";
 const ARG_YTDLP_PATH: &str = "--script-opts=ytdl_hook-ytdl_path=";
@@ -169,6 +170,7 @@ fn get_play_args(
             get_path(get_default_record_path()?)
         };
         args.push(format!("{ARG_RECORD}{path}"));
+        args.push(ARG_NO_SUBTITLES.to_string());
     }
     if OS == "macos" && *MPV_PATH != MPV_BIN_NAME {
         args.push(format!("{}{}", ARG_YTDLP_PATH, *YTDLP_PATH));
